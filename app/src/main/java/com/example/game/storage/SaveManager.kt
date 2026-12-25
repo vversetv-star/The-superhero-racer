@@ -1,8 +1,10 @@
 package com.example.game.storage
 
 import android.content.Context
+import com.example.game.model.ElementPower
 import com.example.game.model.GraphicsQuality
 import com.example.game.model.HeroType
+import com.example.game.model.RealmType
 import com.example.game.model.SaveData
 import com.example.game.model.TimePreset
 import com.example.game.model.VehicleCustomization
@@ -56,6 +58,16 @@ class SaveManager(context: Context) {
             lastPlayerX = prefs.getFloat("last_x", 0f),
             lastPlayerZ = prefs.getFloat("last_z", 18f),
             hasSavedPosition = prefs.getBoolean("has_pos", false),
+            selectedElement = runCatching {
+                ElementPower.valueOf(prefs.getString("selected_element", defaultSave.selectedElement.name) ?: defaultSave.selectedElement.name)
+            }.getOrDefault(defaultSave.selectedElement),
+            currentRealm = runCatching {
+                RealmType.valueOf(prefs.getString("current_realm", defaultSave.currentRealm.name) ?: defaultSave.currentRealm.name)
+            }.getOrDefault(defaultSave.currentRealm),
+            heroHealthLevel = prefs.getInt("hero_hp_lvl", 1).coerceIn(1, 5),
+            heroEnergyLevel = prefs.getInt("hero_en_lvl", 1).coerceIn(1, 5),
+            heroPowerLevel = prefs.getInt("hero_pwr_lvl", 1).coerceIn(1, 5),
+            heroSpeedLevel = prefs.getInt("hero_spd_lvl", 1).coerceIn(1, 5),
         )
     }
 
@@ -80,6 +92,12 @@ class SaveManager(context: Context) {
             .putFloat("last_x", data.lastPlayerX)
             .putFloat("last_z", data.lastPlayerZ)
             .putBoolean("has_pos", data.hasSavedPosition)
+            .putString("selected_element", data.selectedElement.name)
+            .putString("current_realm", data.currentRealm.name)
+            .putInt("hero_hp_lvl", data.heroHealthLevel)
+            .putInt("hero_en_lvl", data.heroEnergyLevel)
+            .putInt("hero_pwr_lvl", data.heroPowerLevel)
+            .putInt("hero_spd_lvl", data.heroSpeedLevel)
             .apply()
     }
 }

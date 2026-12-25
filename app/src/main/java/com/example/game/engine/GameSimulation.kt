@@ -1,11 +1,13 @@
 package com.example.game.engine
 
 import com.example.game.audio.SoundEngine
+import com.example.game.model.ElementPower
 import com.example.game.model.GameCatalog
 import com.example.game.model.GraphicsQuality
 import com.example.game.model.HeroType
 import com.example.game.model.HudSnapshot
 import com.example.game.model.MissionDef
+import com.example.game.model.RealmType
 import com.example.game.model.TimePreset
 import com.example.game.model.Vec3Data
 import com.example.game.model.VehicleCustomization
@@ -53,6 +55,10 @@ class EnemyInstance(
     val isHumanoid: Boolean,
     var alive: Boolean = true,
     var attackCooldown: Float = 1.6f,
+    val isBoss: Boolean = false,
+    val maxHp: Float = hp,
+    var slowTimer: Float = 0f,
+    var yaw: Float = 0f,
 )
 
 class EnergyProjectile(
@@ -64,6 +70,8 @@ class EnergyProjectile(
     var life: Float = 1.8f,
     val radius: Float = 0.42f,
     val damage: Float = 45f,
+    val fromEnemy: Boolean = false,
+    val element: ElementPower = ElementPower.PLASMA,
 )
 
 class EnergyWave(
@@ -97,6 +105,7 @@ class GameSimulation(
     private val sound: SoundEngine,
     private val onMissionReward: (missionId: String, credits: Int, xp: Int) -> Unit,
     private val onHudUpdate: (HudSnapshot) -> Unit,
+    private val onAutosave: () -> Unit = {},
 ) {
     val world: WorldData = WorldBuilder.build()
     val input = InputState()
@@ -106,13 +115,29 @@ class GameSimulation(
     var playerYaw = Math.PI.toFloat() // Facing JNSP Tower HQ north (-Z)
     var playerVelY = 0f
     var playerGrounded = true
+    var jumpsRemaining = 2
+    var maxHealth = 100f
+    var maxEnergy = 100f
     var health = 100f
     var energy = 100f
     var armor = 100f
     var credits = 12500
     var xp = 0
 
+    // Hero Upgrade Levels (1..5)
+    @Volatile var heroHealthLevel = 1
+    @Volatile var heroEnergyLevel = 1
+    @Volatile var heroPowerLevel = 1
+    @Volatile var heroSpeedLevel = 1
+
+    // Combat Combo State
+    private var comboCount = 0
+    private var comboTimer = 0f
+    private var autosaveTimer = 0f
+
     @Volatile var selectedHero: HeroType = HeroType.JNSP_MASTER
+    @Volatile var selectedElement: ElementPower = ElementPower.PLASMA
+    @Volatile var activeRealm: RealmType = RealmType.MEGA_CITY
     @Volatile var graphicsQuality: GraphicsQuality = GraphicsQuality.MEDIUM
     @Volatile var timePreset: TimePreset = TimePreset.AFTERNOON
         private set
@@ -237,26 +262,65 @@ class GameSimulation(
         }
     }
 
+    fun applyHeroUpgrades(hpLvl: Int, enLvl: Int, pwrLvl: Int, spdLvl: Int) {
+        heroHealthLevel = hpLvl.coerceIn(1, 5)
+        heroEnergyLevel = enLvl.coerceIn(1, 5)
+        heroPowerLevel = pwrLvl.coerceIn(1, 5)
+        heroSpeedLevel = spdLvl.coerceIn(1, 5)
+        maxHealth = 100f + (heroHealthLevel - 1) * 30f
+        maxEnergy = 100f + (heroEnergyLevel - 1) * 25f
+        health = health.coerceAtMost(maxHealth)
+        energy = energy.coerceAtMost(maxEnergy)
+    }
+
+    fun selectElement(element: ElementPower) {
+        selectedElement = element
+        sound.playUiClick()
+        showBanner("${element.label.uppercase()} POWER ACTIVE")
+        pushHud()
+    }
+
+    fun travelToRealm(realm: RealmType) {
+        activeRealm = realm
+        teleportTo(realm.spawnX, realm.spawnZ)
+        showBanner("ENTERED ${realm.displayName.uppercase()}")
+    }
+
     fun startMission(mission: MissionDef) {
         activeMission = mission
+        activeRealm = mission.realm
         waypointIndex = 0
         enemies.clear()
-        if (mission.targetEnemies > 0) {
+        if (mission.targetEnemies > 0 || mission.hasBoss) {
             val center = mission.waypoints.firstOrNull() ?: Vec3Data(0f, 0f, -6f)
             val isHumanoid = mission.id == "m_eclipse_hunt"
             for (i in 0 until mission.targetEnemies) {
-                val angle = i * (2f * Math.PI.toFloat() / mission.targetEnemies)
+                val angle = i * (2f * Math.PI.toFloat() / mission.targetEnemies.coerceAtLeast(1))
                 val dist = 9f + (i % 2) * 5f
+                val hp = if (isHumanoid) 95f else 65f
                 enemies.add(
                     EnemyInstance(
                         pos = Vec3(center.x + cos(angle) * dist, 0f, center.z + sin(angle) * dist),
-                        hp = if (isHumanoid) 90f else 60f,
+                        hp = hp,
                         isHumanoid = isHumanoid,
+                        maxHp = hp,
+                    )
+                )
+            }
+            if (mission.hasBoss) {
+                enemies.add(
+                    EnemyInstance(
+                        pos = Vec3(center.x, 0f, center.z - 6f),
+                        hp = 520f,
+                        isHumanoid = true,
+                        isBoss = true,
+                        maxHp = 520f,
+                        attackCooldown = 1.4f,
                     )
                 )
             }
         }
-        showBanner("MISSION: ${mission.title.uppercase()}")
+        showBanner(if (mission.hasBoss) "BOSS: SHADOW WARRIOR!" else "MISSION: ${mission.title.uppercase()}")
         if (mission.waypoints.isNotEmpty()) {
             val wp = mission.waypoints.first()
             if (playerPos.distanceXZ(wp.x, wp.z) > 120f) {
@@ -319,21 +383,58 @@ class GameSimulation(
 
     // === ACTION TRIGGERS (Called from Compose HUD) ===
 
+    private fun registerComboHit(e: EnemyInstance, baseDamage: Float, element: ElementPower? = null) {
+        comboCount++
+        comboTimer = 3.2f
+        val comboMult = (1f + (comboCount - 1) * 0.12f).coerceAtMost(2.2f)
+        val powerMult = 1f + (heroPowerLevel - 1) * 0.18f
+        val dmg = baseDamage * comboMult * powerMult
+        e.hp -= dmg
+        if (element == ElementPower.ICE) {
+            e.slowTimer = 3.5f
+        } else if (element == ElementPower.WIND && !e.isBoss) {
+            val dx = e.pos.x - playerPos.x
+            val dz = e.pos.z - playerPos.z
+            val d = sqrt(dx * dx + dz * dz).coerceAtLeast(0.5f)
+            e.pos.x += (dx / d) * 4.5f
+            e.pos.z += (dz / d) * 4.5f
+        }
+        if (e.hp <= 0f) {
+            e.alive = false
+            if (e.isBoss) {
+                credits += 2500
+                xp += 450
+                showBanner("SHADOW WARRIOR DEFEATED!")
+                sound.playMissionComplete()
+            } else {
+                credits += 250
+                xp += 55
+            }
+        }
+    }
+
     fun triggerJump() {
         if (inVehicle) return
         if (isFlying) {
             playerVelY = 12f
             return
         }
-        if (playerGrounded) {
+        if (playerGrounded || jumpsRemaining > 0) {
+            val isDouble = !playerGrounded
             val superBoost = when (selectedHero) {
                 HeroType.JNSP_MASTER -> 15.5f
-                HeroType.SPIDER_STRIKER -> 16.5f
-                HeroType.BLADE_HUNTER -> 14.0f
-                HeroType.DARK_DETECTIVE -> 12.0f
+                HeroType.SPIDER_STRIKER -> 16.8f
+                HeroType.BLADE_HUNTER -> 14.5f
+                HeroType.DARK_DETECTIVE -> 12.6f
             }
-            playerVelY = superBoost
+            playerVelY = if (isDouble) superBoost * 0.96f else superBoost
             playerGrounded = false
+            jumpsRemaining = (jumpsRemaining - 1).coerceAtLeast(0)
+            if (isDouble) {
+                val el = selectedElement
+                waves.add(EnergyWave(playerPos.x, playerPos.y + 0.15f, playerPos.z, 0.5f, 4.5f, el.r, el.g, el.b, 0.85f))
+                showBanner("DOUBLE JUMP!")
+            }
             sound.playJump()
         }
     }
@@ -345,68 +446,53 @@ class GameSimulation(
         heroAnim.attackProgress = 0f
         if (selectedHero == HeroType.BLADE_HUNTER) sound.playSwordSlash() else sound.playEnergyBlast()
 
-        val range = if (selectedHero == HeroType.BLADE_HUNTER) 7.5f else 5.8f
-        val damage = if (selectedHero == HeroType.BLADE_HUNTER) 50f else 38f
+        val range = if (selectedHero == HeroType.BLADE_HUNTER) 8.0f else 6.4f
+        val damage = if (selectedHero == HeroType.BLADE_HUNTER) 52f else 40f
         for (e in enemies) {
             if (!e.alive) continue
-            if (e.pos.distanceTo(playerPos) <= range) {
-                e.hp -= damage
-                if (e.hp <= 0f) {
-                    e.alive = false
-                    credits += 250
-                    xp += 50
-                }
+            if (e.pos.distanceTo(playerPos) <= range + (if (e.isBoss) 1.4f else 0f)) {
+                registerComboHit(e, damage, selectedElement)
             }
         }
     }
 
     fun triggerEnergyBlast() {
-        if (inVehicle || blastCooldown > 0f || energy < 14f) return
-        blastCooldown = 0.45f
-        energy = (energy - 14f).coerceAtLeast(0f)
+        val el = selectedElement
+        if (inVehicle || blastCooldown > 0f || energy < el.energyCost) return
+        blastCooldown = 0.40f
+        energy = (energy - el.energyCost).coerceAtLeast(0f)
         powerTimer = 0.38f
         heroAnim.isPowerCasting = true
 
         val dirX = sin(playerYaw)
         val dirZ = cos(playerYaw)
-        val (r, g, b) = when (selectedHero) {
-            HeroType.JNSP_MASTER -> Triple(0.05f, 0.88f, 1.0f)
-            HeroType.SPIDER_STRIKER -> Triple(0.95f, 0.98f, 1.0f)
-            HeroType.DARK_DETECTIVE -> Triple(0.96f, 0.72f, 0.22f)
-            HeroType.BLADE_HUNTER -> Triple(0.08f, 0.96f, 0.82f)
-        }
+        val baseDmg = if (selectedHero == HeroType.JNSP_MASTER) 58f else 44f
+        val speed = 34f * el.speedMult
         projectiles.add(
             EnergyProjectile(
                 pos = Vec3(playerPos.x + dirX * 1.1f, playerPos.y + 1.45f, playerPos.z + dirZ * 1.1f),
-                vel = Vec3(dirX * 36f, if (isFlying) -1f else 0f, dirZ * 36f),
-                r = r, g = g, b = b,
-                damage = if (selectedHero == HeroType.JNSP_MASTER) 60f else 42f,
+                vel = Vec3(dirX * speed, if (isFlying) -1f else 0f, dirZ * speed),
+                r = el.r, g = el.g, b = el.b,
+                radius = if (el == ElementPower.EARTH) 0.56f else 0.44f,
+                damage = baseDmg * el.damageMult,
+                element = el,
             )
         )
         sound.playEnergyBlast()
     }
 
     fun triggerEnergyWave() {
-        if (inVehicle || waveCooldown > 0f || energy < 28f) return
-        waveCooldown = 2.6f
-        energy = (energy - 28f).coerceAtLeast(0f)
+        val el = selectedElement
+        if (inVehicle || waveCooldown > 0f || energy < 26f) return
+        waveCooldown = 2.4f
+        energy = (energy - 26f).coerceAtLeast(0f)
         powerTimer = 0.52f
         heroAnim.isPowerCasting = true
-        val (r, g, b) = when (selectedHero) {
-            HeroType.JNSP_MASTER -> Triple(0.0f, 0.84f, 1.0f)
-            HeroType.BLADE_HUNTER -> Triple(0.95f, 0.18f, 0.26f)
-            else -> Triple(0.65f, 0.78f, 1.0f)
-        }
-        waves.add(EnergyWave(playerPos.x, playerPos.y + 0.9f, playerPos.z, 1.4f, 22f, r, g, b, 0.92f))
+        waves.add(EnergyWave(playerPos.x, playerPos.y + 0.9f, playerPos.z, 1.4f, el.waveRadius, el.r, el.g, el.b, 0.92f))
         for (e in enemies) {
             if (!e.alive) continue
-            if (e.pos.distanceXZ(playerPos.x, playerPos.z) < 21f) {
-                e.hp -= 85f
-                if (e.hp <= 0f) {
-                    e.alive = false
-                    credits += 300
-                    xp += 60
-                }
+            if (e.pos.distanceXZ(playerPos.x, playerPos.z) < el.waveRadius) {
+                registerComboHit(e, 82f * el.damageMult, el)
             }
         }
         sound.playEnergyWave()
@@ -530,17 +616,32 @@ class GameSimulation(
 
         blastCooldown = (blastCooldown - dt).coerceAtLeast(0f)
         waveCooldown = (waveCooldown - dt).coerceAtLeast(0f)
+        if (comboTimer > 0f) {
+            comboTimer -= dt
+            if (comboTimer <= 0f) comboCount = 0
+        }
         if (missionBannerTimer > 0f) {
             missionBannerTimer -= dt
             if (missionBannerTimer <= 0f) missionBannerText = null
         }
 
-        // Regenerate energy
+        // Regenerate energy (scaled by Energy upgrade)
+        val regenRate = 11f + (heroEnergyLevel - 1) * 3.5f
         if (isShieldActive) {
             energy = (energy - dt * 6f).coerceAtLeast(0f)
             if (energy <= 0f) isShieldActive = false
         } else {
-            energy = (energy + dt * 11f).coerceAtMost(100f)
+            energy = (energy + dt * regenRate).coerceAtMost(maxEnergy)
+        }
+        if (!enemies.any { it.alive } && health < maxHealth) {
+            health = (health + dt * 2.5f).coerceAtMost(maxHealth)
+        }
+
+        // Periodic autosave every 15 seconds during gameplay
+        autosaveTimer += dt
+        if (autosaveTimer >= 15f) {
+            autosaveTimer = 0f
+            onAutosave()
         }
 
         if (attackTimer > 0f) {
@@ -611,11 +712,12 @@ class GameSimulation(
             HeroType.SPIDER_STRIKER -> 11.8f
             HeroType.DARK_DETECTIVE -> 9.8f
         }
+        val spdBoost = 1f + (heroSpeedLevel - 1) * 0.12f
         val moveSpeed = when {
-            isFlying -> if (input.sprint) 34f else 22f
-            isWebSwinging -> 26f
-            input.sprint -> baseSpeed * 1.65f
-            else -> baseSpeed
+            isFlying -> (if (input.sprint) 34f else 22f) * spdBoost
+            isWebSwinging -> 26f * spdBoost
+            input.sprint -> baseSpeed * 1.65f * spdBoost
+            else -> baseSpeed * spdBoost
         }
 
         if (mag > 0.08f) {
@@ -675,6 +777,7 @@ class GameSimulation(
                 playerPos.y = 0f
                 playerVelY = 0f
                 playerGrounded = true
+                jumpsRemaining = 2
             }
         }
     }
@@ -802,17 +905,20 @@ class GameSimulation(
             p.pos.y += p.vel.y * dt
             p.pos.z += p.vel.z * dt
             var hit = false
-            for (e in enemies) {
-                if (!e.alive) continue
-                if (e.pos.distanceXZ(p.pos.x, p.pos.z) < 2.2f) {
-                    e.hp -= p.damage
+            if (p.fromEnemy) {
+                if (!inVehicle && !isShieldActive && !isStealth && p.pos.distanceXZ(playerPos.x, playerPos.z) < 1.8f && abs(p.pos.y - (playerPos.y + 1.2f)) < 2.4f) {
+                    health = (health - p.damage).coerceAtLeast(10f)
                     hit = true
-                    if (e.hp <= 0f) {
-                        e.alive = false
-                        credits += 250
-                        xp += 50
+                }
+            } else {
+                for (e in enemies) {
+                    if (!e.alive) continue
+                    val hitRadius = if (e.isBoss) 3.1f else 2.2f
+                    if (e.pos.distanceXZ(p.pos.x, p.pos.z) < hitRadius) {
+                        registerComboHit(e, p.damage, p.element)
+                        hit = true
+                        break
                     }
-                    break
                 }
             }
             if (hit || p.life <= 0f) pIter.remove()
@@ -830,15 +936,38 @@ class GameSimulation(
     private fun stepEnemies(dt: Float) {
         for (e in enemies) {
             if (!e.alive) continue
+            if (e.slowTimer > 0f) e.slowTimer -= dt
+            val speedMult = if (e.slowTimer > 0f) 0.45f else 1f
             val dist = e.pos.distanceXZ(playerPos.x, playerPos.z)
-            if (dist < 42f && dist > 6f) {
+            if (dist > 0.5f) {
+                e.yaw = GlMath.yawFromVector(playerPos.x - e.pos.x, playerPos.z - e.pos.z)
+            }
+            val chaseRange = if (e.isBoss) 95f else 42f
+            val stopDist = if (e.isBoss) 8.5f else 6f
+            val moveSpd = (if (e.isBoss) 6.2f else 3.2f) * speedMult
+            if (dist < chaseRange && dist > stopDist) {
                 val tx = (playerPos.x - e.pos.x) / dist
                 val tz = (playerPos.z - e.pos.z) / dist
-                e.pos.x += tx * 3.2f * dt
-                e.pos.z += tz * 3.2f * dt
+                e.pos.x += tx * moveSpd * dt
+                e.pos.z += tz * moveSpd * dt
             }
             e.attackCooldown -= dt
-            if (dist < 10f && e.attackCooldown <= 0f && !isShieldActive && !isStealth && !inVehicle) {
+            if (e.isBoss && dist < 44f && e.attackCooldown <= 0f && !isStealth) {
+                e.attackCooldown = if (e.hp < e.maxHp * 0.4f) 1.55f else 2.25f
+                val dx = (playerPos.x - e.pos.x) / dist.coerceAtLeast(1f)
+                val dz = (playerPos.z - e.pos.z) / dist.coerceAtLeast(1f)
+                projectiles.add(
+                    EnergyProjectile(
+                        pos = Vec3(e.pos.x + dx * 1.4f, 2.1f, e.pos.z + dz * 1.4f),
+                        vel = Vec3(dx * 22f, 0f, dz * 22f),
+                        r = 0.88f, g = 0.14f, b = 0.98f,
+                        radius = 0.62f, damage = 11f, fromEnemy = true, element = ElementPower.SHADOW,
+                    )
+                )
+                if (dist < 14f) {
+                    waves.add(EnergyWave(e.pos.x, 0.8f, e.pos.z, 1.2f, 14f, 0.78f, 0.12f, 0.98f, 0.85f))
+                }
+            } else if (!e.isBoss && dist < 10f && e.attackCooldown <= 0f && !isShieldActive && !isStealth && !inVehicle) {
                 e.attackCooldown = 2.0f
                 health = (health - 6f).coerceAtLeast(25f)
             }
@@ -988,10 +1117,13 @@ class GameSimulation(
             else -> "Checkpoint ${(waypointIndex + 1).coerceAtMost(activeMission!!.waypoints.size)} / ${activeMission!!.waypoints.size}"
         }
 
+        val boss = enemies.firstOrNull { it.alive && it.isBoss }
         onHudUpdate(
             HudSnapshot(
                 health = health,
+                maxHealth = maxHealth,
                 energy = energy,
+                maxEnergy = maxEnergy,
                 armor = armor,
                 playerX = playerPos.x,
                 playerY = playerPos.y,
@@ -1014,13 +1146,13 @@ class GameSimulation(
                 canEnterVehicle = nearby != null,
                 nearbyVehicleName = nearby?.spec?.name ?: "",
                 nearbyVehicleIsBike = nearby?.spec?.isBike == true,
-                powerCooldownRatio = (blastCooldown / 0.45f).coerceIn(0f, 1f),
-                blastCooldownRatio = (blastCooldown / 0.45f).coerceIn(0f, 1f),
-                waveCooldownRatio = (waveCooldown / 2.6f).coerceIn(0f, 1f),
+                powerCooldownRatio = (blastCooldown / 0.40f).coerceIn(0f, 1f),
+                blastCooldownRatio = (blastCooldown / 0.40f).coerceIn(0f, 1f),
+                waveCooldownRatio = (waveCooldown / 2.4f).coerceIn(0f, 1f),
                 timeOfDayLabel = formatTime(),
                 weatherLabel = weatherType.label,
                 activeMissionTitle = activeMission?.title ?: "Free Roam",
-                activeMissionObjective = if (aliveCount > 0) "Neutralize hostile targets" else activeMission?.objectiveHint ?: "Explore JNSP City or start a mission",
+                activeMissionObjective = if (aliveCount > 0) "Neutralize hostile targets" else activeMission?.objectiveHint ?: "Explore JNSP Universe or start a mission",
                 activeMissionProgress = progressText,
                 activeMissionTargetX = target?.x,
                 activeMissionTargetZ = target?.z,
@@ -1032,7 +1164,16 @@ class GameSimulation(
                 credits = credits,
                 xp = xp,
                 vehicleMarkers = vehicles.filter { !it.isTraffic }.map { Triple(it.pos.x, it.pos.z, it.spec.isBike) },
-                enemyMarkers = enemies.filter { it.alive }.map { it.pos.x to it.pos.z },
+                enemyMarkers = enemies.filter { it.alive && !it.isBoss }.map { it.pos.x to it.pos.z },
+                selectedElement = selectedElement,
+                realm = activeRealm,
+                comboCount = comboCount,
+                bossName = if (boss != null) "SHADOW WARRIOR" else null,
+                bossHp = boss?.hp ?: 0f,
+                bossMaxHp = boss?.maxHp ?: 1f,
+                bossMarker = boss?.let { it.pos.x to it.pos.z },
+                heroLevel = 1 + (xp / 500),
+                jumpsRemaining = jumpsRemaining,
             )
         )
     }

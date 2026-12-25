@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -58,6 +60,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.game.engine.GameSimulation
+import com.example.game.model.ElementPower
 import com.example.game.model.HeroType
 import com.example.game.model.HudSnapshot
 import com.example.ui.theme.HeroCrimson
@@ -73,13 +76,14 @@ fun GameControlsOverlay(
     hud: HudSnapshot,
     heroType: HeroType,
     sim: GameSimulation,
+    onSelectElement: (ElementPower) -> Unit = { sim.selectElement(it) },
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         if (hud.inVehicle) {
             VehicleDrivingControls(hud = hud, sim = sim)
         } else {
-            SuperheroFootControls(hud = hud, heroType = heroType, sim = sim)
+            SuperheroFootControls(hud = hud, heroType = heroType, sim = sim, onSelectElement = onSelectElement)
         }
     }
 }
@@ -89,6 +93,7 @@ private fun SuperheroFootControls(
     hud: HudSnapshot,
     heroType: HeroType,
     sim: GameSimulation,
+    onSelectElement: (ElementPower) -> Unit,
 ) {
     Box(
         modifier = Modifier
@@ -206,13 +211,14 @@ private fun SuperheroFootControls(
                 )
             }
 
-            // Primary Combat / Power Row
+            // Primary Combat / Power Row (tinted by active elemental power)
+            val elemColor = Color(hud.selectedElement.colorHex)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ActionCircleButton(
                     icon = Icons.Default.Waves,
                     label = "WAVE",
                     active = false,
-                    accent = HeroCrimson,
+                    accent = elemColor,
                     size = 54.dp,
                     tag = "wave_btn",
                     cd = "Energy wave",
@@ -220,17 +226,17 @@ private fun SuperheroFootControls(
                 )
                 ActionCircleButton(
                     icon = Icons.Default.Bolt,
-                    label = "BLAST",
+                    label = hud.selectedElement.shortLabel,
                     active = false,
-                    accent = ReactorCyan,
+                    accent = elemColor,
                     size = 62.dp,
                     tag = "blast_btn",
-                    cd = "Energy blast",
+                    cd = "Elemental energy blast",
                     onClick = { sim.triggerEnergyBlast() },
                 )
             }
 
-            // Melee Attack & Jump Row
+            // Melee Attack & Double-Jump Row
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 ActionCircleButton(
                     icon = Icons.Default.SportsMma,
@@ -244,14 +250,50 @@ private fun SuperheroFootControls(
                 )
                 ActionCircleButton(
                     icon = Icons.Default.ArrowUpward,
-                    label = "JUMP",
+                    label = if (hud.jumpsRemaining == 1 && !hud.isFlying) "2X JMP" else "JUMP",
                     active = false,
                     accent = Color.White,
                     size = 60.dp,
                     tag = "jump_btn",
-                    cd = "Jump",
+                    cd = "Jump or double jump",
                     onClick = { sim.triggerJump() },
                 )
+            }
+        }
+
+        // Bottom Center: 8 Elemental Powers Quick-Selector Bar
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 132.dp)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ElementPower.entries.forEach { el ->
+                val isSelected = el == hud.selectedElement
+                val accent = Color(el.colorHex)
+                Surface(
+                    onClick = { onSelectElement(el) },
+                    shape = RoundedCornerShape(24.dp),
+                    color = if (isSelected) accent else ObsidianGlass,
+                    modifier = Modifier
+                        .height(48.dp)
+                        .border(1.2.dp, accent.copy(alpha = if (isSelected) 1f else 0.55f), RoundedCornerShape(24.dp))
+                        .testTag("element_${el.name.lowercase()}_btn")
+                        .semantics { contentDescription = "${el.label} elemental power" },
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = el.shortLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isSelected) Color(0xFF06090F) else accent,
+                        )
+                    }
+                }
             }
         }
     }

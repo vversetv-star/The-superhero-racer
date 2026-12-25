@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.game.model.GameCatalog
 import com.example.game.model.HudSnapshot
+import com.example.game.model.RealmType
 import com.example.game.ui.components.InteractiveWorldMapCanvas
 import com.example.ui.theme.HeroCrimson
 import com.example.ui.theme.ObsidianBg
@@ -54,6 +55,7 @@ fun WorldMapScreen(
     hud: HudSnapshot,
     onSetWaypoint: (Float, Float) -> Unit,
     onFastTravel: (Float, Float) -> Unit,
+    onTravelRealm: (RealmType) -> Unit = { onFastTravel(it.spawnX, it.spawnZ) },
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -82,8 +84,38 @@ fun WorldMapScreen(
             }
             Spacer(Modifier.width(12.dp))
             Column {
-                Text("JNSP WORLD MAP", style = MaterialTheme.typography.headlineMedium, color = TextPrimary)
-                Text("Current: ${hud.districtName}", style = MaterialTheme.typography.labelSmall, color = ReactorCyan)
+                Text("JNSP UNIVERSE MAP", style = MaterialTheme.typography.headlineMedium, color = TextPrimary)
+                Text("Realm: ${hud.realm.displayName} · ${hud.districtName}", style = MaterialTheme.typography.labelSmall, color = Color(hud.realm.accentHex))
+            }
+        }
+
+        // Three Core Realms Quick-Portal Row
+        Row(
+            modifier = Modifier
+                .widthIn(max = 640.dp)
+                .fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            RealmType.entries.forEach { realm ->
+                val active = realm == hud.realm
+                val accent = Color(realm.accentHex)
+                Surface(
+                    onClick = { onTravelRealm(realm) },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (active) accent.copy(alpha = 0.24f) else ObsidianGlass,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .border(1.2.dp, accent.copy(alpha = if (active) 1f else 0.5f), RoundedCornerShape(12.dp))
+                        .testTag("realm_${realm.name.lowercase()}_btn"),
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(realm.displayName.uppercase(), style = MaterialTheme.typography.labelSmall, color = accent)
+                    }
+                }
             }
         }
 

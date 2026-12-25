@@ -89,6 +89,13 @@ fun MiniMapRadar(
                 drawCircle(HeroCrimson, radius = 4.dp.toPx(), center = p)
             }
 
+            // Shadow Warrior Boss Marker
+            hud.bossMarker?.let { (bx, bz) ->
+                val bp = toScreen(bx, bz)
+                drawCircle(Color(0xFFAE38FA), radius = 7.dp.toPx(), center = bp)
+                drawCircle(Color.White, radius = 3.dp.toPx(), center = bp)
+            }
+
             // Active Mission Target
             if (hud.activeMissionTargetX != null && hud.activeMissionTargetZ != null) {
                 val mp = toScreen(hud.activeMissionTargetX, hud.activeMissionTargetZ)

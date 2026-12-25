@@ -8,8 +8,44 @@ enum class GameScreen {
     BIKE_GARAGE,
     MISSIONS,
     WORLD_MAP,
+    UPGRADES,
     SETTINGS,
     PAUSED,
+}
+
+enum class ElementPower(
+    val label: String,
+    val shortLabel: String,
+    val r: Float,
+    val g: Float,
+    val b: Float,
+    val colorHex: Long,
+    val damageMult: Float,
+    val speedMult: Float,
+    val energyCost: Float,
+    val waveRadius: Float,
+    val effectHint: String,
+) {
+    PLASMA("Plasma", "PLSM", 0.05f, 0.88f, 1.0f, 0xFF00E0FF, 1.15f, 1.1f, 14f, 22f, "Balanced Reactor Beam"),
+    FIRE("Fire", "FIRE", 1.0f, 0.36f, 0.08f, 0xFFFF5C14, 1.35f, 1.0f, 16f, 20f, "Inferno Burn Blast"),
+    ICE("Ice", "ICE", 0.42f, 0.84f, 1.0f, 0xFF6BD6FF, 0.95f, 1.05f, 13f, 21f, "Frost Slow Surge"),
+    LIGHTNING("Lightning", "LTNG", 1.0f, 0.92f, 0.24f, 0xFFFFEB3D, 1.25f, 1.45f, 15f, 23f, "Hyper-Speed Arc"),
+    WIND("Wind", "WIND", 0.32f, 0.96f, 0.78f, 0xFF52F5C7, 0.90f, 1.30f, 11f, 26f, "Cyclone Push Wave"),
+    EARTH("Earth", "ERTH", 0.78f, 0.56f, 0.28f, 0xFFC78F47, 1.45f, 0.82f, 17f, 19f, "Titan Crushing Impact"),
+    WATER("Water", "WATR", 0.14f, 0.58f, 0.98f, 0xFF2494FA, 1.05f, 0.96f, 12f, 25f, "Tidal Shockwave"),
+    SHADOW("Shadow", "SHDW", 0.68f, 0.22f, 0.98f, 0xFFAE38FA, 1.40f, 1.18f, 18f, 21f, "Void Armor-Pierce"),
+}
+
+enum class RealmType(
+    val displayName: String,
+    val spawnX: Float,
+    val spawnZ: Float,
+    val accentHex: Long,
+    val description: String,
+) {
+    MEGA_CITY("Mega City", 0f, 18f, 0xFF00D4FF, "Skyscrapers, expressway, vehicles & JNSP Tower HQ."),
+    DARK_WORLD("Dark World", -125f, -135f, 0xFFB042FF, "Shadow rift zone — home of the Shadow Warrior boss."),
+    POWER_ISLAND("Power Island", 132f, -130f, 0xFF2CE58B, "Radiant energy island surrounded by emerald pines & coast."),
 }
 
 enum class RenderMode {
@@ -173,6 +209,8 @@ data class MissionDef(
     val waypoints: List<Vec3Data>,
     val targetEnemies: Int = 0,
     val isRace: Boolean = false,
+    val hasBoss: Boolean = false,
+    val realm: RealmType = RealmType.MEGA_CITY,
 )
 
 data class MapPoi(
@@ -218,7 +256,15 @@ data class SaveData(
     val lastPlayerX: Float = 0f,
     val lastPlayerZ: Float = 18f,
     val hasSavedPosition: Boolean = false,
-)
+    val selectedElement: ElementPower = ElementPower.PLASMA,
+    val currentRealm: RealmType = RealmType.MEGA_CITY,
+    val heroHealthLevel: Int = 1,
+    val heroEnergyLevel: Int = 1,
+    val heroPowerLevel: Int = 1,
+    val heroSpeedLevel: Int = 1,
+) {
+    val heroLevel: Int get() = 1 + (xp / 500)
+}
 
 data class HudSnapshot(
     val health: Float = 100f,
@@ -266,4 +312,13 @@ data class HudSnapshot(
     val xp: Int = 0,
     val vehicleMarkers: List<Triple<Float, Float, Boolean>> = emptyList(), // x, z, isBike
     val enemyMarkers: List<Pair<Float, Float>> = emptyList(),
+    val selectedElement: ElementPower = ElementPower.PLASMA,
+    val realm: RealmType = RealmType.MEGA_CITY,
+    val comboCount: Int = 0,
+    val bossName: String? = null,
+    val bossHp: Float = 0f,
+    val bossMaxHp: Float = 1f,
+    val bossMarker: Pair<Float, Float>? = null,
+    val heroLevel: Int = 1,
+    val jumpsRemaining: Int = 2,
 )

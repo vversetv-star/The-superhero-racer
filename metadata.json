@@ -1,6 +1,6 @@
 {
-  "name": "JNSP Superhero World",
-  "description": "Realistic 3D open-world superhero action, racing, vehicle cockpit driving, exploration, and mission game by JNSP GAMES.",
+  "name": "JNSP: Power Universe",
+  "description": "3D superhero open-world action adventure featuring the Masked Hero, 8 elemental powers, Mega City, Dark World, Power Island, vehicles, upgrades, and the Shadow Warrior boss.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

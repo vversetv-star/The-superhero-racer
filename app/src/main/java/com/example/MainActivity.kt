@@ -53,6 +53,7 @@ import com.example.game.ui.screens.HeroSelectionScreen
 import com.example.game.ui.screens.MainMenuScreen
 import com.example.game.ui.screens.MissionsScreen
 import com.example.game.ui.screens.SettingsScreen
+import com.example.game.ui.screens.UpgradesScreen
 import com.example.game.ui.screens.WorldMapScreen
 import com.example.ui.theme.HeroCrimson
 import com.example.ui.theme.JnspGameTheme
@@ -159,6 +160,7 @@ private fun JnspSuperheroApp(viewModel: GameViewModel) {
                         hud = hud,
                         heroType = saveData.selectedHero,
                         sim = viewModel.simulation,
+                        onSelectElement = { viewModel.selectElement(it) },
                     )
                 }
 
@@ -214,7 +216,14 @@ private fun JnspSuperheroApp(viewModel: GameViewModel) {
                     hud = hud,
                     onSetWaypoint = { x, z -> viewModel.setMapWaypoint(x, z) },
                     onFastTravel = { x, z -> viewModel.fastTravel(x, z) },
+                    onTravelRealm = { viewModel.travelToRealm(it) },
                     onBack = { viewModel.navigate(GameScreen.PLAYING) },
+                )
+
+                GameScreen.UPGRADES -> UpgradesScreen(
+                    saveData = saveData,
+                    onUpgrade = { viewModel.upgradeHeroStat(it) },
+                    onBack = { viewModel.navigate(GameScreen.MAIN_MENU) },
                 )
 
                 GameScreen.SETTINGS -> SettingsScreen(
@@ -275,6 +284,9 @@ private fun PauseOverlay(
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PauseNavChip("MISSIONS", ShieldGold, Modifier.weight(1f)) { onNavigate(GameScreen.MISSIONS) }
+                PauseNavChip("UPGRADES", HeroCrimson, Modifier.weight(1f)) { onNavigate(GameScreen.UPGRADES) }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PauseNavChip("SETTINGS", TextPrimary, Modifier.weight(1f)) { onNavigate(GameScreen.SETTINGS) }
             }
 

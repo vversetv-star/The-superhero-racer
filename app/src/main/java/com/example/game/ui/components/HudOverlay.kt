@@ -83,9 +83,9 @@ fun HudOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Icon(Icons.Default.LocationOn, contentDescription = null, tint = ReactorCyan, modifier = Modifier.size(12.dp))
+                        Icon(Icons.Default.LocationOn, contentDescription = null, tint = Color(hud.realm.accentHex), modifier = Modifier.size(12.dp))
                         Text(
-                            text = hud.districtName.uppercase(),
+                            text = "${hud.realm.displayName.uppercase()} · LV ${hud.heroLevel}",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextSecondary,
                         )
@@ -165,6 +165,66 @@ fun HudOverlay(
             }
         }
 
+        // Boss Health Bar (Shadow Warrior)
+        if (hud.bossName != null) {
+            val hpRatio = (hud.bossHp / hud.bossMaxHp.coerceAtLeast(1f)).coerceIn(0f, 1f)
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 6.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xDC13081C))
+                    .border(1.4.dp, Color(0xFFAE38FA), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 16.dp, vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = "${hud.bossName}  ·  ${hud.bossHp.toInt()} HP",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color(0xFFE08AFF),
+                )
+                Spacer(Modifier.height(4.dp))
+                Box(
+                    modifier = Modifier
+                        .width(210.dp)
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color.White.copy(alpha = 0.14f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(hpRatio)
+                            .height(8.dp)
+                            .background(Brush.horizontalGradient(listOf(Color(0xFFAE38FA), HeroCrimson))),
+                    )
+                }
+            }
+        }
+
+        // Combo Counter Badge
+        AnimatedVisibility(
+            visible = hud.comboCount >= 2,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 62.dp, end = 4.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xDD1F0912))
+                    .border(1.2.dp, ShieldGold, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = "x${hud.comboCount} COMBO!",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = ShieldGold,
+                )
+            }
+        }
+
         // Center Banner for Mission / Vehicle / Power Notifications
         AnimatedVisibility(
             visible = hud.missionBannerText != null,
@@ -172,7 +232,7 @@ fun HudOverlay(
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 64.dp),
+                .padding(top = if (hud.bossName != null) 68.dp else 64.dp),
         ) {
             Box(
                 modifier = Modifier

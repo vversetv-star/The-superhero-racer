@@ -316,6 +316,21 @@ object GameCatalog {
                 Vec3Data(-95f, 0f, -148f),
             ),
             isRace = true,
+            realm = RealmType.DARK_WORLD,
+        ),
+        MissionDef(
+            id = "m_shadow_warrior_boss",
+            title = "Shadow Warrior: Final Reckoning",
+            type = MissionType.STORY,
+            description = "The Shadow Warrior has opened a rift in the Dark World. Combine your 8 elemental powers, flying mobility, double-jumps, and combos to defeat the supreme boss!",
+            objectiveHint = "Defeat Shadow Warrior in the Dark World.",
+            recommendedHero = HeroType.JNSP_MASTER,
+            rewardCredits = 10000,
+            rewardXp = 1500,
+            waypoints = listOf(Vec3Data(-125f, 0f, -135f)),
+            targetEnemies = 2,
+            hasBoss = true,
+            realm = RealmType.DARK_WORLD,
         ),
     )
 }

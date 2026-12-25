@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Map
@@ -98,8 +99,8 @@ fun MainMenuScreen(
                     )
                 }
                 Text(
-                    text = "SUPERHERO WORLD",
-                    style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.Bold),
+                    text = "THE POWER UNIVERSE",
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                     color = TextPrimary,
                 )
             }
@@ -135,7 +136,7 @@ fun MainMenuScreen(
         ) {
             // Active Hero pill
             Text(
-                text = "ACTIVE: ${saveData.selectedHero.displayName.uppercase()}  ·  ${saveData.completedMissions.size} MISSIONS CLEARED",
+                text = "LV ${saveData.heroLevel} · ${saveData.selectedHero.displayName.uppercase()}  ·  ${saveData.selectedElement.label.uppercase()}  ·  ${saveData.completedMissions.size} MISSIONS",
                 style = MaterialTheme.typography.labelSmall,
                 color = ReactorCyan,
                 modifier = Modifier.padding(start = 4.dp),
@@ -194,6 +195,9 @@ fun MainMenuScreen(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MenuTile("MISSIONS", Icons.Default.Flag, ShieldGold, "menu_missions_btn", Modifier.weight(1f)) {
                     onNavigate(GameScreen.MISSIONS)
+                }
+                MenuTile("UPGRADES", Icons.Default.Bolt, HeroCrimson, "menu_upgrades_btn", Modifier.weight(1f)) {
+                    onNavigate(GameScreen.UPGRADES)
                 }
                 MenuTile("WORLD MAP", Icons.Default.Map, ReactorCyan, "menu_map_btn", Modifier.weight(1f)) {
                     onNavigate(GameScreen.WORLD_MAP)

@@ -6,6 +6,7 @@ import android.opengl.Matrix
 import com.example.game.model.GameCatalog
 import com.example.game.model.GraphicsQuality
 import com.example.game.model.HeroType
+import com.example.game.model.RealmType
 import com.example.game.model.RenderMode
 import com.example.game.model.TimePreset
 import com.example.game.model.VehicleCustomization
@@ -18,7 +19,6 @@ import javax.microedition.khronos.opengles.GL10
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 class WorldRenderer(
     private val sim: GameSimulation,
@@ -254,24 +254,52 @@ class WorldRenderer(
         val isRain = weather == WeatherType.RAIN
         val isCloudy = weather == WeatherType.CLOUDY || isRain
 
-        val topR = GlMath.lerp(GlMath.lerp(0.18f, 0.04f, nightFactor), 0.30f, sunsetFactor) * (if (isCloudy) 0.72f else 1f)
-        val topG = GlMath.lerp(GlMath.lerp(0.46f, 0.06f, nightFactor), 0.24f, sunsetFactor) * (if (isCloudy) 0.76f else 1f)
-        val topB = GlMath.lerp(GlMath.lerp(0.84f, 0.16f, nightFactor), 0.44f, sunsetFactor) * (if (isCloudy) 0.80f else 1f)
+        val realm = sim.activeRealm
+        val isDarkWorld = realm == RealmType.DARK_WORLD
+        val isPowerIsland = realm == RealmType.POWER_ISLAND
 
-        val horR = GlMath.lerp(GlMath.lerp(0.66f, 0.08f, nightFactor), 0.92f, sunsetFactor) * (if (isCloudy) 0.72f else 1f)
-        val horG = GlMath.lerp(GlMath.lerp(0.78f, 0.11f, nightFactor), 0.46f, sunsetFactor) * (if (isCloudy) 0.74f else 1f)
-        val horB = GlMath.lerp(GlMath.lerp(0.92f, 0.20f, nightFactor), 0.36f, sunsetFactor) * (if (isCloudy) 0.78f else 1f)
+        val topR = when {
+            isDarkWorld -> 0.14f
+            isPowerIsland -> 0.08f
+            else -> GlMath.lerp(GlMath.lerp(0.18f, 0.04f, nightFactor), 0.30f, sunsetFactor) * (if (isCloudy) 0.72f else 1f)
+        }
+        val topG = when {
+            isDarkWorld -> 0.03f
+            isPowerIsland -> 0.44f
+            else -> GlMath.lerp(GlMath.lerp(0.46f, 0.06f, nightFactor), 0.24f, sunsetFactor) * (if (isCloudy) 0.76f else 1f)
+        }
+        val topB = when {
+            isDarkWorld -> 0.22f
+            isPowerIsland -> 0.62f
+            else -> GlMath.lerp(GlMath.lerp(0.84f, 0.16f, nightFactor), 0.44f, sunsetFactor) * (if (isCloudy) 0.80f else 1f)
+        }
 
-        val lightR = GlMath.lerp(1.05f, 0.38f, nightFactor) + sunsetFactor * 0.32f
-        val lightG = GlMath.lerp(1.00f, 0.48f, nightFactor) - sunsetFactor * 0.08f
-        val lightB = GlMath.lerp(0.92f, 0.72f, nightFactor) - sunsetFactor * 0.24f
+        val horR = when {
+            isDarkWorld -> 0.30f
+            isPowerIsland -> 0.42f
+            else -> GlMath.lerp(GlMath.lerp(0.66f, 0.08f, nightFactor), 0.92f, sunsetFactor) * (if (isCloudy) 0.72f else 1f)
+        }
+        val horG = when {
+            isDarkWorld -> 0.08f
+            isPowerIsland -> 0.84f
+            else -> GlMath.lerp(GlMath.lerp(0.78f, 0.11f, nightFactor), 0.46f, sunsetFactor) * (if (isCloudy) 0.74f else 1f)
+        }
+        val horB = when {
+            isDarkWorld -> 0.34f
+            isPowerIsland -> 0.76f
+            else -> GlMath.lerp(GlMath.lerp(0.92f, 0.20f, nightFactor), 0.36f, sunsetFactor) * (if (isCloudy) 0.78f else 1f)
+        }
 
-        val ambSkyR = GlMath.lerp(0.48f, 0.18f, nightFactor)
-        val ambSkyG = GlMath.lerp(0.56f, 0.24f, nightFactor)
-        val ambSkyB = GlMath.lerp(0.68f, 0.38f, nightFactor)
+        val lightR = if (isDarkWorld) 0.92f else GlMath.lerp(1.05f, 0.38f, nightFactor) + sunsetFactor * 0.32f
+        val lightG = if (isDarkWorld) 0.45f else GlMath.lerp(1.00f, 0.48f, nightFactor) - sunsetFactor * 0.08f
+        val lightB = if (isDarkWorld) 0.96f else GlMath.lerp(0.92f, 0.72f, nightFactor) - sunsetFactor * 0.24f
 
-        val fogStart = if (isFoggy) 38f else graphics.drawDistance * 0.36f
-        val fogEnd = if (isFoggy) 155f else graphics.drawDistance
+        val ambSkyR = if (isDarkWorld) 0.30f else GlMath.lerp(0.48f, 0.18f, nightFactor)
+        val ambSkyG = if (isDarkWorld) 0.16f else GlMath.lerp(0.56f, 0.24f, nightFactor)
+        val ambSkyB = if (isDarkWorld) 0.42f else GlMath.lerp(0.68f, 0.38f, nightFactor)
+
+        val fogStart = if (isFoggy || isDarkWorld) 38f else graphics.drawDistance * 0.36f
+        val fogEnd = if (isFoggy) 155f else if (isDarkWorld) 210f else graphics.drawDistance
 
         // Camera setup
         val camPos = Vec3()
@@ -363,10 +391,18 @@ class WorldRenderer(
             )
         }
 
-        // Mission Enemies (Drones / Armored Enforcers)
+        // Mission Enemies (Drones, Armored Enforcers & Shadow Warrior Boss)
         for (e in sim.enemies) {
             if (!e.alive) continue
-            heroRenderer.drawEnemyDrone(e.pos.x, e.pos.y, e.pos.z, totalTime, e.isHumanoid)
+            if (e.isBoss) {
+                heroRenderer.drawShadowWarriorBoss(
+                    x = e.pos.x, y = e.pos.y, z = e.pos.z,
+                    yawRad = e.yaw, time = totalTime,
+                    hpRatio = (e.hp / e.maxHp).coerceIn(0f, 1f),
+                )
+            } else {
+                heroRenderer.drawEnemyDrone(e.pos.x, e.pos.y, e.pos.z, totalTime, e.isHumanoid)
+            }
         }
 
         // Player Character (hidden only inside enclosed car cockpit)

@@ -619,4 +619,125 @@ class HeroRenderer(
             ms.pop()
         }
     }
+
+    /** Towering 3D Shadow Warrior main boss with horned obsidian armor, glowing eyes, flowing cape, and dual shadow blades */
+    fun drawShadowWarriorBoss(x: Float, y: Float, z: Float, yawRad: Float, time: Float, hpRatio: Float) {
+        ms.reset()
+        ms.translate(x, y, z)
+        ms.rotate(yawRad * GlMath.RAD2DEG, 0f, 1f, 0f)
+        val scale = 1.62f
+        ms.scale(scale, scale, scale)
+
+        val pulse = 0.85f + sin(time * 5.2f) * 0.25f
+
+        // Ground shadow aura ring
+        ms.push()
+        ms.translate(0f, 0.08f, 0f)
+        ms.rotate(time * 36f, 0f, 1f, 0f)
+        ms.scale(1.8f * pulse, 0.24f, 1.8f * pulse)
+        shaders.drawLit(meshes.ring, ms.current(), 0.72f, 0.14f, 0.98f, 0.9f, 96f, 1f, 1.5f)
+        ms.pop()
+
+        // Armored Legs
+        for (side in listOf(-1f, 1f)) {
+            val stride = sin(time * 4f) * 16f * side
+            ms.push()
+            ms.translate(side * 0.16f, 0.92f, 0f)
+            ms.rotate(stride, 1f, 0f, 0f)
+            ms.translate(0f, -0.44f, 0f)
+            ms.scale(0.19f, 0.92f, 0.21f)
+            shaders.drawLit(meshes.limb, ms.current(), 0.07f, 0.06f, 0.11f, 1f, 82f, 0.9f, 0f, 0.65f, 0.72f, 0.18f, 0.98f)
+            ms.pop()
+        }
+
+        // Broad Obsidian Armored Torso + Glowing Rift Core
+        ms.push()
+        ms.translate(0f, 1.32f, 0f)
+        ms.scale(0.54f, 0.64f, 0.34f)
+        shaders.drawLit(meshes.torso, ms.current(), 0.08f, 0.06f, 0.13f, 1f, 86f, 0.92f, 0f, 0.72f, 0.85f, 0.15f, 0.95f)
+        ms.pop()
+
+        // Shadow chest rift emblem
+        ms.push()
+        ms.translate(0f, 1.40f, 0.21f)
+        ms.scale(0.18f, 0.22f, 0.06f)
+        val coreR = if (hpRatio < 0.35f) 1.0f else 0.74f
+        val coreG = if (hpRatio < 0.35f) 0.16f else 0.12f
+        shaders.drawLit(meshes.diamond, ms.current(), coreR, coreG, 0.98f, 1f, 96f, 1f, 2.1f * pulse)
+        ms.pop()
+
+        // Spiked Pauldrons
+        for (side in listOf(-1f, 1f)) {
+            ms.push()
+            ms.translate(side * 0.42f, 1.56f, 0f)
+            ms.rotate(side * -24f, 0f, 0f, 1f)
+            ms.scale(0.28f, 0.22f, 0.28f)
+            shaders.drawLit(meshes.sphere, ms.current(), 0.11f, 0.07f, 0.16f, 1f, 86f, 0.92f)
+            ms.pop()
+            ms.push()
+            ms.translate(side * 0.50f, 1.72f, 0f)
+            ms.rotate(side * -32f, 0f, 0f, 1f)
+            ms.scale(0.08f, 0.26f, 0.08f)
+            shaders.drawLit(meshes.cone, ms.current(), 0.88f, 0.16f, 0.98f, 1f, 90f, 0.9f, 0.9f)
+            ms.pop()
+        }
+
+        // Horned Shadow Helmet & Glowing Eyes
+        ms.push()
+        ms.translate(0f, 1.84f, 0.01f)
+        ms.push()
+        ms.scale(0.26f, 0.31f, 0.28f)
+        shaders.drawLit(meshes.sphere, ms.current(), 0.06f, 0.05f, 0.10f, 1f, 88f, 0.94f)
+        ms.pop()
+        for (side in listOf(-1f, 1f)) {
+            // Swept boss horns
+            ms.push()
+            ms.translate(side * 0.14f, 0.22f, -0.04f)
+            ms.rotate(side * -28f, 0f, 0f, 1f)
+            ms.rotate(-18f, 1f, 0f, 0f)
+            ms.scale(0.06f, 0.28f, 0.07f)
+            shaders.drawLit(meshes.cone, ms.current(), 0.16f, 0.06f, 0.22f, 1f, 80f, 0.85f)
+            ms.pop()
+            // Glowing crimson-violet eyes
+            ms.push()
+            ms.translate(side * 0.065f, 0.03f, 0.14f)
+            ms.rotate(side * 16f, 0f, 0f, 1f)
+            ms.scale(0.072f, 0.025f, 0.04f)
+            shaders.drawLit(meshes.diamond, ms.current(), 1.0f, 0.16f, 0.42f, 1f, 96f, 1f, 2.2f)
+            ms.pop()
+        }
+        ms.pop()
+
+        // Flowing Shadow Cape
+        val capeWave = sin(time * 3.6f) * 8f
+        ms.push()
+        ms.translate(0f, 1.54f, -0.18f)
+        ms.rotate(22f + capeWave, 1f, 0f, 0f)
+        ms.translate(0f, -0.66f, 0f)
+        ms.scale(0.68f, 1.32f, 0.05f)
+        shaders.drawLit(meshes.cube, ms.current(), 0.10f, 0.04f, 0.16f, 0.92f, 24f, 0.35f, 0.2f)
+        ms.pop()
+
+        // Dual Arms wielding glowing Shadow Plasma Blades
+        for (side in listOf(-1f, 1f)) {
+            val swing = sin(time * 3.2f) * 24f * side
+            ms.push()
+            ms.translate(side * 0.44f, 1.46f, 0.02f)
+            ms.rotate(-22f + swing, 1f, 0f, 0f)
+            ms.rotate(side * 14f, 0f, 0f, 1f)
+            ms.push()
+            ms.translate(0f, -0.32f, 0f)
+            ms.scale(0.14f, 0.62f, 0.15f)
+            shaders.drawLit(meshes.limb, ms.current(), 0.09f, 0.07f, 0.14f, 1f, 76f, 0.88f)
+            ms.pop()
+            // Shadow Blade
+            ms.push()
+            ms.translate(0f, -0.62f, 0.42f)
+            ms.rotate(86f, 1f, 0f, 0f)
+            ms.scale(0.06f, 0.95f, 0.11f)
+            shaders.drawLit(meshes.cube, ms.current(), 0.86f, 0.14f, 0.98f, 0.95f, 96f, 1f, 1.9f)
+            ms.pop()
+            ms.pop()
+        }
+    }
 }

@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "JNSP Superhero World"
+rootProject.name = "JNSP Power Universe"
 
 include(":app")

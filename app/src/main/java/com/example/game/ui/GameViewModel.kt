@@ -5,18 +5,21 @@ import androidx.lifecycle.AndroidViewModel
 import com.example.game.audio.SoundEngine
 import com.example.game.engine.GameSimulation
 import com.example.game.engine.WorldRenderer
+import com.example.game.model.ElementPower
 import com.example.game.model.GameCatalog
 import com.example.game.model.GameScreen
 import com.example.game.model.GraphicsQuality
 import com.example.game.model.HeroType
 import com.example.game.model.HudSnapshot
 import com.example.game.model.MissionDef
+import com.example.game.model.RealmType
 import com.example.game.model.RenderMode
 import com.example.game.model.SaveData
 import com.example.game.model.TimePreset
 import com.example.game.model.VehicleCustomization
 import com.example.game.model.WeatherType
 import com.example.game.storage.SaveManager
+import com.example.game.ui.screens.HeroStatUpgrade
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,6 +60,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         onHudUpdate = { snapshot ->
             _hud.value = snapshot
         },
+        onAutosave = {
+            savePosition()
+        },
     )
 
     val renderer = WorldRenderer(simulation)
@@ -71,6 +77,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         simulation.preferredCameraDistance = s.cameraDistance
         simulation.credits = s.credits
         simulation.xp = s.xp
+        simulation.selectedElement = s.selectedElement
+        simulation.activeRealm = s.currentRealm
+        simulation.applyHeroUpgrades(s.heroHealthLevel, s.heroEnergyLevel, s.heroPowerLevel, s.heroSpeedLevel)
         simulation.setCustomizations(s.customizations)
         if (s.hasSavedPosition) {
             simulation.playerPos.set(s.lastPlayerX, 0f, s.lastPlayerZ)
@@ -119,7 +128,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 updateGarageRenderer(id)
                 renderer.renderMode = RenderMode.VEHICLE_SHOWROOM
             }
-            GameScreen.MISSIONS, GameScreen.WORLD_MAP, GameScreen.SETTINGS, GameScreen.PAUSED -> {
+            GameScreen.MISSIONS, GameScreen.WORLD_MAP, GameScreen.UPGRADES, GameScreen.SETTINGS, GameScreen.PAUSED -> {
                 renderer.renderMode = RenderMode.MENU_CINEMATIC
             }
         }
@@ -301,10 +310,63 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         renderer.showroomZoom = (renderer.showroomZoom + delta).coerceIn(0.65f, 1.85f)
     }
 
+    fun selectElement(element: ElementPower) {
+        simulation.selectElement(element)
+        _saveData.update { cur ->
+            val updated = cur.copy(selectedElement = element)
+            saveManager.save(updated)
+            updated
+        }
+    }
+
+    fun travelToRealm(realm: RealmType) {
+        simulation.travelToRealm(realm)
+        _saveData.update { cur ->
+            val updated = cur.copy(
+                currentRealm = realm,
+                lastPlayerX = realm.spawnX,
+                lastPlayerZ = realm.spawnZ,
+                hasSavedPosition = true,
+            )
+            saveManager.save(updated)
+            updated
+        }
+        navigate(GameScreen.PLAYING)
+    }
+
+    fun upgradeHeroStat(stat: HeroStatUpgrade): Boolean {
+        val cur = _saveData.value
+        val curLevel = when (stat) {
+            HeroStatUpgrade.HEALTH -> cur.heroHealthLevel
+            HeroStatUpgrade.ENERGY -> cur.heroEnergyLevel
+            HeroStatUpgrade.POWER -> cur.heroPowerLevel
+            HeroStatUpgrade.SPEED -> cur.heroSpeedLevel
+        }
+        if (curLevel >= 5) return false
+        val cost = curLevel * 1500
+        if (cur.credits < cost) return false
+        val updated = when (stat) {
+            HeroStatUpgrade.HEALTH -> cur.copy(credits = cur.credits - cost, heroHealthLevel = curLevel + 1)
+            HeroStatUpgrade.ENERGY -> cur.copy(credits = cur.credits - cost, heroEnergyLevel = curLevel + 1)
+            HeroStatUpgrade.POWER -> cur.copy(credits = cur.credits - cost, heroPowerLevel = curLevel + 1)
+            HeroStatUpgrade.SPEED -> cur.copy(credits = cur.credits - cost, heroSpeedLevel = curLevel + 1)
+        }
+        _saveData.value = updated
+        simulation.credits = updated.credits
+        simulation.applyHeroUpgrades(updated.heroHealthLevel, updated.heroEnergyLevel, updated.heroPowerLevel, updated.heroSpeedLevel)
+        simulation.health = simulation.maxHealth
+        simulation.energy = simulation.maxEnergy
+        saveManager.save(updated)
+        soundEngine.playCheckpoint()
+        return true
+    }
+
     fun savePosition() {
         val updated = _saveData.value.copy(
             credits = simulation.credits,
             xp = simulation.xp,
+            selectedElement = simulation.selectedElement,
+            currentRealm = simulation.activeRealm,
             lastPlayerX = simulation.playerPos.x,
             lastPlayerZ = simulation.playerPos.z,
             hasSavedPosition = true,
