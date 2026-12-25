@@ -39,6 +39,7 @@ class WorldRenderer(
     private var lastFrameNs = 0L
     private var totalTime = 0f
     private var smoothDt = 0.016f
+    @Volatile private var glReady = false
 
     // Rain particle buffer (x,y,z pairs)
     private val maxRain = 220
@@ -81,6 +82,7 @@ class WorldRenderer(
         heroRenderer = HeroRenderer(shaders, meshes, textures)
         vehicleRenderer = VehicleRenderer(shaders, meshes)
         lastFrameNs = System.nanoTime()
+        glReady = true
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -90,6 +92,7 @@ class WorldRenderer(
     }
 
     override fun onDrawFrame(gl: GL10?) {
+        if (!glReady) return
         val now = System.nanoTime()
         val rawDt = ((now - lastFrameNs) / 1e9f).coerceIn(0.004f, 0.045f)
         smoothDt = smoothDt * 0.72f + rawDt * 0.28f

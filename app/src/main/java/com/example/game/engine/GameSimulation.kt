@@ -13,6 +13,7 @@ import com.example.game.model.Vec3Data
 import com.example.game.model.VehicleCustomization
 import com.example.game.model.VehicleSpec
 import com.example.game.model.WeatherType
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -168,17 +169,17 @@ class GameSimulation(
     var camPitch = 0.24f
     @Volatile var cockpitCamera = false
 
-    // World Entities
-    val vehicles = ArrayList<VehicleInstance>()
+    // World Entities (thread-safe for simultaneous GL render thread + Compose UI thread access)
+    val vehicles = CopyOnWriteArrayList<VehicleInstance>()
     val npcs = ArrayList<NpcInstance>()
-    val enemies = ArrayList<EnemyInstance>()
-    val projectiles = ArrayList<EnergyProjectile>()
-    val waves = ArrayList<EnergyWave>()
-    var activeVehicle: VehicleInstance? = null
+    val enemies = CopyOnWriteArrayList<EnemyInstance>()
+    val projectiles = CopyOnWriteArrayList<EnergyProjectile>()
+    val waves = CopyOnWriteArrayList<EnergyWave>()
+    @Volatile var activeVehicle: VehicleInstance? = null
     val inVehicle: Boolean get() = activeVehicle != null
 
     // Mission State
-    private var activeMission: MissionDef? = null
+    @Volatile private var activeMission: MissionDef? = null
     private var waypointIndex = 0
     @Volatile var customWaypointX: Float? = null
     @Volatile var customWaypointZ: Float? = null
@@ -897,39 +898,43 @@ class GameSimulation(
     }
 
     private fun stepProjectilesAndWaves(dt: Float) {
-        val pIter = projectiles.iterator()
-        while (pIter.hasNext()) {
-            val p = pIter.next()
-            p.life -= dt
-            p.pos.x += p.vel.x * dt
-            p.pos.y += p.vel.y * dt
-            p.pos.z += p.vel.z * dt
-            var hit = false
-            if (p.fromEnemy) {
-                if (!inVehicle && !isShieldActive && !isStealth && p.pos.distanceXZ(playerPos.x, playerPos.z) < 1.8f && abs(p.pos.y - (playerPos.y + 1.2f)) < 2.4f) {
-                    health = (health - p.damage).coerceAtLeast(10f)
-                    hit = true
-                }
-            } else {
-                for (e in enemies) {
-                    if (!e.alive) continue
-                    val hitRadius = if (e.isBoss) 3.1f else 2.2f
-                    if (e.pos.distanceXZ(p.pos.x, p.pos.z) < hitRadius) {
-                        registerComboHit(e, p.damage, p.element)
+        if (projectiles.isNotEmpty()) {
+            val deadProjectiles = ArrayList<EnergyProjectile>()
+            for (p in projectiles) {
+                p.life -= dt
+                p.pos.x += p.vel.x * dt
+                p.pos.y += p.vel.y * dt
+                p.pos.z += p.vel.z * dt
+                var hit = false
+                if (p.fromEnemy) {
+                    if (!inVehicle && !isShieldActive && !isStealth && p.pos.distanceXZ(playerPos.x, playerPos.z) < 1.8f && abs(p.pos.y - (playerPos.y + 1.2f)) < 2.4f) {
+                        health = (health - p.damage).coerceAtLeast(10f)
                         hit = true
-                        break
+                    }
+                } else {
+                    for (e in enemies) {
+                        if (!e.alive) continue
+                        val hitRadius = if (e.isBoss) 3.1f else 2.2f
+                        if (e.pos.distanceXZ(p.pos.x, p.pos.z) < hitRadius) {
+                            registerComboHit(e, p.damage, p.element)
+                            hit = true
+                            break
+                        }
                     }
                 }
+                if (hit || p.life <= 0f) deadProjectiles.add(p)
             }
-            if (hit || p.life <= 0f) pIter.remove()
+            if (deadProjectiles.isNotEmpty()) projectiles.removeAll(deadProjectiles.toSet())
         }
 
-        val wIter = waves.iterator()
-        while (wIter.hasNext()) {
-            val w = wIter.next()
-            w.radius += 26f * dt
-            w.alpha = (1f - w.radius / w.maxRadius).coerceIn(0f, 1f)
-            if (w.radius >= w.maxRadius) wIter.remove()
+        if (waves.isNotEmpty()) {
+            val deadWaves = ArrayList<EnergyWave>()
+            for (w in waves) {
+                w.radius += 26f * dt
+                w.alpha = (1f - w.radius / w.maxRadius).coerceIn(0f, 1f)
+                if (w.radius >= w.maxRadius) deadWaves.add(w)
+            }
+            if (deadWaves.isNotEmpty()) waves.removeAll(deadWaves.toSet())
         }
     }
 
@@ -1111,10 +1116,11 @@ class GameSimulation(
         val target = currentMissionTarget()
         val distMeters = if (target != null) playerPos.distanceXZ(target.x, target.z).toInt() else 0
         val aliveCount = enemies.count { it.alive }
+        val mission = activeMission
         val progressText = when {
-            activeMission == null -> ""
+            mission == null -> ""
             aliveCount > 0 -> "$aliveCount Targets Remaining"
-            else -> "Checkpoint ${(waypointIndex + 1).coerceAtMost(activeMission!!.waypoints.size)} / ${activeMission!!.waypoints.size}"
+            else -> "Checkpoint ${(waypointIndex + 1).coerceAtMost(mission.waypoints.size.coerceAtLeast(1))} / ${mission.waypoints.size}"
         }
 
         val boss = enemies.firstOrNull { it.alive && it.isBoss }

@@ -18,7 +18,39 @@ class GameGLSurfaceView(
 
     init {
         setEGLContextClientVersion(2)
-        setEGLConfigChooser(8, 8, 8, 8, 16, 0)
+        setEGLConfigChooser { egl, display ->
+            val preferred = listOf(
+                intArrayOf(
+                    javax.microedition.khronos.egl.EGL10.EGL_RENDERABLE_TYPE, 4,
+                    javax.microedition.khronos.egl.EGL10.EGL_RED_SIZE, 8,
+                    javax.microedition.khronos.egl.EGL10.EGL_GREEN_SIZE, 8,
+                    javax.microedition.khronos.egl.EGL10.EGL_BLUE_SIZE, 8,
+                    javax.microedition.khronos.egl.EGL10.EGL_ALPHA_SIZE, 8,
+                    javax.microedition.khronos.egl.EGL10.EGL_DEPTH_SIZE, 16,
+                    javax.microedition.khronos.egl.EGL10.EGL_NONE,
+                ),
+                intArrayOf(
+                    javax.microedition.khronos.egl.EGL10.EGL_RENDERABLE_TYPE, 4,
+                    javax.microedition.khronos.egl.EGL10.EGL_RED_SIZE, 5,
+                    javax.microedition.khronos.egl.EGL10.EGL_GREEN_SIZE, 6,
+                    javax.microedition.khronos.egl.EGL10.EGL_BLUE_SIZE, 5,
+                    javax.microedition.khronos.egl.EGL10.EGL_DEPTH_SIZE, 16,
+                    javax.microedition.khronos.egl.EGL10.EGL_NONE,
+                ),
+                intArrayOf(
+                    javax.microedition.khronos.egl.EGL10.EGL_RENDERABLE_TYPE, 4,
+                    javax.microedition.khronos.egl.EGL10.EGL_NONE,
+                ),
+            )
+            val configs = arrayOfNulls<javax.microedition.khronos.egl.EGLConfig>(1)
+            val numConfig = IntArray(1)
+            for (spec in preferred) {
+                if (egl.eglChooseConfig(display, spec, configs, 1, numConfig) && numConfig[0] > 0 && configs[0] != null) {
+                    return@setEGLConfigChooser configs[0]
+                }
+            }
+            throw IllegalStateException("No compatible OpenGL ES 2.0 EGLConfig found")
+        }
         preserveEGLContextOnPause = true
         setRenderer(renderer)
         renderMode = RENDERMODE_CONTINUOUSLY

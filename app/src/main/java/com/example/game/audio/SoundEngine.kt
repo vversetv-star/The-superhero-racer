@@ -4,7 +4,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Process
-import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -23,7 +23,7 @@ class SoundEngine {
         set(value) {
             field = value
             if (!value) {
-                activeVoices.clear()
+                for (i in voiceSlots.indices) voiceSlots[i] = null
                 engineRpm = 0f
             }
         }
@@ -40,7 +40,8 @@ class SoundEngine {
         var pos: Int = 0,
     )
 
-    private val activeVoices = CopyOnWriteArrayList<SfxVoice>()
+    private val voiceSlots = arrayOfNulls<SfxVoice>(8)
+    private val nextVoiceSlot = AtomicInteger(0)
     private var thread: Thread? = null
     @Volatile private var running = false
     @Volatile private var paused = false
@@ -98,7 +99,7 @@ class SoundEngine {
         running = false
         thread?.interrupt()
         thread = null
-        activeVoices.clear()
+        for (i in voiceSlots.indices) voiceSlots[i] = null
     }
 
     fun playEnergyBlast() = trigger(sfxBlast)
@@ -116,8 +117,8 @@ class SoundEngine {
 
     private fun trigger(buf: FloatArray) {
         if (!enabled || paused) return
-        if (activeVoices.size >= 8) activeVoices.removeAt(0)
-        activeVoices.add(SfxVoice(buf))
+        val slot = (nextVoiceSlot.getAndIncrement() and 0x7FFFFFFF) % voiceSlots.size
+        voiceSlots[slot] = SfxVoice(buf)
     }
 
     private fun mixerLoop() {
@@ -150,7 +151,7 @@ class SoundEngine {
                 .setBufferSizeInBytes(minBuf)
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             running = false
             return
         }
@@ -241,16 +242,15 @@ class SoundEngine {
                         mix += rumble * (0.09f + smoothRpm * 0.10f)
                     }
 
-                    // --- 3. Polyphonic Zero-Latency SFX Voices ---
-                    val iterator = activeVoices.iterator()
-                    while (iterator.hasNext()) {
-                        val v = iterator.next()
+                    // --- 3. Polyphonic Zero-Allocation SFX Voices ---
+                    for (slotIdx in voiceSlots.indices) {
+                        val v = voiceSlots[slotIdx] ?: continue
                         val idx = v.pos
                         if (idx < v.samples.size) {
                             mix += v.samples[idx]
                             v.pos = idx + 1
                         } else {
-                            activeVoices.remove(v)
+                            voiceSlots[slotIdx] = null
                         }
                     }
 
@@ -261,12 +261,12 @@ class SoundEngine {
                 track.write(pcm, 0, chunkSize)
             }
         } catch (_: InterruptedException) {
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
         } finally {
             try {
                 track.stop()
                 track.release()
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
             }
             running = false
         }
