@@ -1,0 +1,6 @@
+{
+  "name": "JNSP Superhero World",
+  "description": "Realistic 3D open-world superhero action, racing, vehicle cockpit driving, exploration, and mission game by JNSP GAMES.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

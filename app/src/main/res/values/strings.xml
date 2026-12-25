@@ -1,0 +1,37 @@
+<resources>
+    <string name="app_name">JNSP Superhero World</string>
+    <string name="studio_name">JNSP GAMES</string>
+    <string name="menu_start_game">START GAME</string>
+    <string name="menu_continue">CONTINUE</string>
+    <string name="menu_characters">HEROES</string>
+    <string name="menu_car_garage">CAR GARAGE</string>
+    <string name="menu_bike_garage">MOTORCYCLES</string>
+    <string name="menu_missions">MISSIONS</string>
+    <string name="menu_world_map">WORLD MAP</string>
+    <string name="menu_settings">SETTINGS</string>
+    <string name="hud_enter_vehicle">ENTER</string>
+    <string name="hud_exit_vehicle">EXIT</string>
+    <string name="hud_camera_switch">CAM</string>
+    <string name="hud_pause">PAUSE</string>
+    <string name="hud_cockpit">COCKPIT</string>
+    <string name="hud_chase_cam">CHASE</string>
+    <string name="cd_joystick">Virtual movement joystick</string>
+    <string name="cd_jump">Jump</string>
+    <string name="cd_sprint">Sprint</string>
+    <string name="cd_attack">Attack</string>
+    <string name="cd_power">Special power</string>
+    <string name="cd_flight">Toggle flight</string>
+    <string name="cd_web">Web swing</string>
+    <string name="cd_shield">Energy shield</string>
+    <string name="cd_wave">Energy wave</string>
+    <string name="cd_accelerate">Accelerate</string>
+    <string name="cd_brake">Brake and reverse</string>
+    <string name="cd_handbrake">Handbrake</string>
+    <string name="cd_camera_switch">Switch camera view</string>
+    <string name="cd_enter_exit">Enter or exit vehicle</string>
+    <string name="cd_pause">Pause game</string>
+    <string name="cd_back">Go back</string>
+    <string name="cd_minimap">Open world map</string>
+    <string name="cd_steer_left">Steer left</string>
+    <string name="cd_steer_right">Steer right</string>
+</resources>
